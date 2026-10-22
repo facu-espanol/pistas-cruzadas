@@ -47,6 +47,8 @@
 
   let heartbeat = null;
 
+  let safetyRefresh = null;
+
   let quietRefreshPromise = null;
 
   let clock = null;
@@ -56,6 +58,8 @@
   let name = "";
 
   let joinCode = "";
+
+  let roomEntryMode = "create";
 
   let createGridSize = 4;
 
@@ -170,6 +174,8 @@
 
       clearInterval(heartbeat);
 
+      clearInterval(safetyRefresh);
+
       clearInterval(clock);
     };
   });
@@ -183,6 +189,8 @@
       const params = new URLSearchParams(window.location.search);
 
       joinCode = (params.get("sala") ?? "").toUpperCase().slice(0, 5);
+
+      roomEntryMode = joinCode ? "join" : "create";
 
       name = localStorage.getItem("pc_name") ?? "";
 
@@ -217,6 +225,8 @@
 
     clearInterval(heartbeat);
 
+    clearInterval(safetyRefresh);
+
     currentRoomId = roomId;
 
     localStorage.setItem("pc_room_id", roomId);
@@ -232,6 +242,8 @@
 
       45_000,
     );
+
+    safetyRefresh = setInterval(() => refreshQuietly(), 12_000);
 
   }
 
@@ -363,12 +375,14 @@
     });
   }
 
-  async function handleLeaveLobby() {
+  async function handleLeaveRoom() {
+    if (!room) return;
+
     await runAction(async () => {
       await leaveRoom(room.id);
 
       exitToHome();
-    });
+    }, "Saliste de la sala.");
   }
 
   function exitToHome() {
@@ -379,6 +393,10 @@
     clearInterval(heartbeat);
 
     heartbeat = null;
+
+    clearInterval(safetyRefresh);
+
+    safetyRefresh = null;
 
     localStorage.removeItem("pc_room_id");
 
@@ -405,6 +423,8 @@
     await runAction(async () => {
       await startGame(room.id);
 
+      await broadcastRoomChange(room.id, "game-started");
+
       await refresh();
     });
   }
@@ -426,6 +446,8 @@
       await submitClue(selectedCard.id, clueText);
 
       clueText = "";
+
+      await broadcastRoomChange(room.id, "clue-submitted");
 
       await refresh();
     });
@@ -480,6 +502,8 @@
   async function handleRestart() {
     await runAction(async () => {
       await startGame(room.id);
+
+      await broadcastRoomChange(room.id, "game-restarted");
 
       await refresh();
     });
@@ -680,7 +704,19 @@
     </button>
 
     {#if room}
-      <div class="room-badge">Sala <strong>{room.code}</strong></div>
+      <div class="topbar-room">
+        <div class="room-badge">Sala <strong>{room.code}</strong></div>
+
+        {#if room.status === "playing"}
+          <button
+            class="topbar-leave"
+            disabled={actionLoading}
+            on:click={handleLeaveRoom}
+          >
+            Salir
+          </button>
+        {/if}
+      </div>
     {/if}
   </header>
 
@@ -730,62 +766,98 @@
             />
           </label>
 
-          <div class="option-grid">
-            <label>
-              Grilla
+          <div class="entry-mode" role="group" aria-label="Elegí cómo jugar">
+            <button
+              class:active-entry={roomEntryMode === "create"}
+              aria-pressed={roomEntryMode === "create"}
+              on:click={() => (roomEntryMode = "create")}
+            >
+              Crear sala
 
-              <select bind:value={createGridSize}>
-                <option value={3}>Rápida 3×3</option>
-
-                <option value={4}>Clásica 4×4</option>
-
-                <option value={5}>Experta 5×5</option>
-              </select>
-            </label>
-
-            <label class="toggle-card">
-              <input type="checkbox" bind:checked={createTimerEnabled} />
-
-              <span>
-                <strong>Usar reloj</strong>
-
-                <small
-                  >{createGridSize === 5 ? "10 minutos" : "5 minutos"}</small
-                >
-              </span>
-            </label>
-          </div>
-
-          <button
-            class="primary full"
-            disabled={actionLoading || name.trim().length < 2}
-            on:click={handleCreate}
-          >
-            Crear sala
-          </button>
-
-          <div class="divider"><span>o entrar a una existente</span></div>
-
-          <div class="join-row">
-            <input
-              class="code-input"
-              bind:value={joinCode}
-              maxlength="5"
-              placeholder="CÓDIGO"
-              on:input={() =>
-                (joinCode = joinCode.toUpperCase().replace(/[^A-Z2-9]/g, ""))}
-            />
+              <small>Elegí la partida e invitá al equipo</small>
+            </button>
 
             <button
-              class="secondary"
+              class:active-entry={roomEntryMode === "join"}
+              aria-pressed={roomEntryMode === "join"}
+              on:click={() => (roomEntryMode = "join")}
+            >
+              Unirme a una sala
+
+              <small>Ingresá el código que te compartieron</small>
+            </button>
+          </div>
+
+          {#if roomEntryMode === "create"}
+            <div class="entry-copy">
+              <strong>Creá una sala nueva</strong>
+
+              <span>Después te damos un enlace para invitar a tu equipo.</span>
+            </div>
+
+            <div class="option-grid">
+              <label>
+                Grilla
+
+                <select bind:value={createGridSize}>
+                  <option value={3}>Rápida 3×3</option>
+
+                  <option value={4}>Clásica 4×4</option>
+
+                  <option value={5}>Experta 5×5</option>
+                </select>
+              </label>
+
+              <label class="toggle-card">
+                <input type="checkbox" bind:checked={createTimerEnabled} />
+
+                <span>
+                  <strong>Usar reloj</strong>
+
+                  <small
+                    >{createGridSize === 5 ? "10 minutos" : "5 minutos"}</small
+                  >
+                </span>
+              </label>
+            </div>
+
+            <button
+              class="primary full"
+              disabled={actionLoading || name.trim().length < 2}
+              on:click={handleCreate}
+            >
+              Crear sala e invitar
+            </button>
+          {:else}
+            <div class="entry-copy">
+              <strong>Unite con un código</strong>
+
+              <span>Pedile el código de cinco caracteres a quien creó la sala.</span>
+            </div>
+
+            <label class="join-code-field">
+              Código de sala
+
+              <input
+                class="code-input"
+                bind:value={joinCode}
+                maxlength="5"
+                placeholder="EJEMPLO"
+                on:input={() =>
+                  (joinCode = joinCode.toUpperCase().replace(/[^A-Z2-9]/g, ""))}
+              />
+            </label>
+
+            <button
+              class="primary full"
               disabled={actionLoading ||
                 name.trim().length < 2 ||
                 joinCode.length !== 5}
               on:click={handleJoin}
             >
-              Entrar
+              Entrar a la sala
             </button>
-          </div>
+          {/if}
         </div>
       </section>
     {:else if room.status === "lobby"}
@@ -894,7 +966,7 @@
           <button
             class="text-button"
             disabled={actionLoading}
-            on:click={handleLeaveLobby}>Salir de la sala</button
+            on:click={handleLeaveRoom}>Salir de la sala</button
           >
         </div>
       </section>
@@ -1187,6 +1259,18 @@
                 casilla acordada. No se puede cambiar: el primer clic que haga el equipo es la respuesta final.
               </p>
             </div>
+
+            <button
+              class="text-button leave-game"
+              disabled={actionLoading}
+              on:click={handleLeaveRoom}
+            >
+              Salir de la partida
+            </button>
+
+            <p class="leave-game-copy">
+              Podés salir cuando quieras; el resto del equipo puede continuar.
+            </p>
           </aside>
         </div>
       </section>
@@ -1393,6 +1477,30 @@
     letter-spacing: 0.06em;
   }
 
+  .topbar-room {
+    display: flex;
+
+    align-items: center;
+
+    gap: 0.7rem;
+  }
+
+  .topbar-leave {
+    border: 0;
+
+    background: transparent;
+
+    color: #71717a;
+
+    font-weight: 800;
+
+    padding: 0.5rem;
+  }
+
+  .topbar-leave:hover:not(:disabled) {
+    color: #dc2626;
+  }
+
   main {
     width: min(1240px, calc(100% - 2rem));
 
@@ -1513,6 +1621,82 @@
     margin: 1rem 0 1.2rem;
   }
 
+  .entry-mode {
+    display: grid;
+
+    grid-template-columns: 1fr 1fr;
+
+    gap: 0.55rem;
+
+    margin-top: 1.25rem;
+
+    padding: 0.35rem;
+
+    border-radius: 16px;
+
+    background: #f4f4f5;
+  }
+
+  .entry-mode button {
+    border: 1px solid transparent;
+
+    border-radius: 12px;
+
+    background: transparent;
+
+    color: #52525b;
+
+    padding: 0.75rem;
+
+    text-align: left;
+
+    font-weight: 900;
+  }
+
+  .entry-mode button small {
+    display: block;
+
+    margin-top: 0.2rem;
+
+    color: #71717a;
+
+    font-size: 0.72rem;
+
+    font-weight: 600;
+
+    line-height: 1.3;
+  }
+
+  .entry-mode button.active-entry {
+    border-color: #deded9;
+
+    background: white;
+
+    color: #18181b;
+
+    box-shadow: 0 3px 10px rgba(24, 24, 27, 0.08);
+  }
+
+  .entry-copy {
+    display: grid;
+
+    gap: 0.2rem;
+
+    margin-top: 1.2rem;
+  }
+
+  .entry-copy span {
+    color: #71717a;
+
+    font-size: 0.86rem;
+
+    line-height: 1.45;
+  }
+
+  .join-code-field {
+    margin: 1rem 0;
+  }
+
   .toggle-card {
     grid-template-columns: auto 1fr;
 
@@ -1587,39 +1771,6 @@
 
   .full {
     width: 100%;
-  }
-
-  .divider {
-    display: flex;
-
-    align-items: center;
-
-    gap: 0.8rem;
-
-    margin: 1.4rem 0;
-
-    color: #a1a1aa;
-
-    font-size: 0.8rem;
-  }
-
-  .divider::before,
-  .divider::after {
-    content: "";
-
-    flex: 1;
-
-    height: 1px;
-
-    background: #e4e4e7;
-  }
-
-  .join-row {
-    display: grid;
-
-    grid-template-columns: 1fr auto;
-
-    gap: 0.7rem;
   }
 
   .code-input {
@@ -1794,6 +1945,22 @@
     text-decoration: underline;
 
     margin-top: 1rem;
+  }
+
+  .leave-game {
+    justify-self: start;
+
+    color: #52525b;
+  }
+
+  .leave-game-copy {
+    margin: -0.5rem 0 0;
+
+    color: #71717a;
+
+    font-size: 0.78rem;
+
+    line-height: 1.4;
   }
 
   .game-layout {
@@ -2482,6 +2649,10 @@
       font-size: 0.8rem;
     }
 
+    .topbar-leave {
+      font-size: 0.82rem;
+    }
+
     .hero {
       min-height: auto;
     }
@@ -2495,7 +2666,7 @@
       grid-template-columns: 1fr;
     }
 
-    .join-row {
+    .entry-mode {
       grid-template-columns: 1fr;
     }
 

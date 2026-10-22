@@ -25,6 +25,19 @@ En Supabase:
 
 El script borra las partidas y tablas anteriores de este juego. No modifica otros esquemas ajenos a Pistas Cruzadas.
 
+### Actualización sin reiniciar las salas
+
+Si ya usás esta versión del juego y solo querés incorporar las mejoras de
+sincronización y salida de una partida, ejecutá una vez:
+
+```text
+supabase/mejoras_salas_realtime.sql
+```
+
+No borra salas ni resultados. Cuando alguien se va durante una partida, sus
+tarjetas secretas se redistribuyen y, si era anfitrión, el rol pasa a otra
+persona del equipo.
+
 ## 2. Cómo funciona ahora
 
 ### Preparación

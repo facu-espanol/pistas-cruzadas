@@ -17,6 +17,12 @@ npm run dev -- --open
 
 El tutorial completo está en [TUTORIAL.md](./TUTORIAL.md).
 
+## Actualizar una instalación existente
+
+Para incorporar la salida durante una partida y la sincronización más confiable,
+ejecutá una vez `supabase/mejoras_salas_realtime.sql` en el SQL Editor de
+Supabase. No borra salas ni partidas existentes.
+
 ## Comandos
 
 ```bash

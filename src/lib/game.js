@@ -213,8 +213,10 @@ export function subscribeToRoom(roomId, onChange) {
     clearTimeout(timer);
 
     timer = setTimeout(() => {
-      onChange();
-    }, 100);
+      Promise.resolve(onChange()).catch((error) => {
+        console.error('No se pudo actualizar la sala:', error);
+      });
+    }, 150);
   };
 
   const channel = client
@@ -276,9 +278,24 @@ export function subscribeToRoom(roomId, onChange) {
       changed
     )
 
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'room_events',
+        filter: `room_id=eq.${roomId}`
+      },
+      changed
+    )
+
     .subscribe((status, error) => {
       if (status === 'CHANNEL_ERROR' && error) {
         console.error('Error de Realtime:', error);
+      }
+
+      if (status === 'SUBSCRIBED') {
+        changed();
       }
     });
 

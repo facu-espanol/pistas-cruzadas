@@ -3,5 +3,5 @@ node_modules
 build
 .DS_Store
 npm-debug.log*
-supabase
+supabase/*
 parche_supabase_tarjetas_verdes.sql
