@@ -145,6 +145,8 @@
   $: selectedCard =
     ownHandCards.find((card) => card.id === selectedCardId) ?? null;
 
+  $: selectedCardTarget = selectedCard ? targetFor(selectedCard.id) : null;
+
   $: correctCards = cards.filter((card) => card.status === "correct");
 
   $: discardedCards = cards.filter((card) => card.status === "discarded");
@@ -1005,6 +1007,50 @@
           </div>
         </div>
 
+        <div
+          class:answer-step={canAnswer}
+          class:waiting-step={!canAnswer && Boolean(activeCard)}
+          class="next-step card"
+        >
+          <div class="next-step-marker" aria-hidden="true">
+            {canAnswer ? "!" : activeCard ? "…" : "1"}
+          </div>
+
+          <div>
+            {#if canAnswer}
+              <span class="eyebrow">Tu acción ahora</span>
+
+              <strong>Elegí la respuesta del equipo</strong>
+
+              <p>Cuando el equipo decida, tocá una única casilla de la grilla.</p>
+            {:else if isActiveGiver}
+              <span class="eyebrow">Tu pista está activa</span>
+
+              <strong>Esperá la respuesta del equipo</strong>
+
+              <p>La pista ya fue publicada; no necesitás hacer nada más.</p>
+            {:else if activeCard}
+              <span class="eyebrow">Esperando al equipo</span>
+
+              <strong>Hay una pista en juego</strong>
+
+              <p>Quien dio la pista espera mientras el equipo decide.</p>
+            {:else if ownHandCards.length > 0}
+              <span class="eyebrow">Tu acción ahora</span>
+
+              <strong>Elegí una tarjeta y publicá una pista</strong>
+
+              <p>Podés hacerlo apenas tengas una buena conexión.</p>
+            {:else}
+              <span class="eyebrow">Esperando tarjeta</span>
+
+              <strong>El equipo está resolviendo otras pistas</strong>
+
+              <p>Vas a recibir una tarjeta cuando vuelva a haber una disponible.</p>
+            {/if}
+          </div>
+        </div>
+
         {#if lastGuess && lastResolvedCard}
           <div
             class:success={lastGuess.is_correct}
@@ -1120,7 +1166,7 @@
                           class:answerable={canAnswer}
                           disabled={!canAnswer || answerSending}
                           on:click={() => answerCell(rowIndex, colIndex)}
-                          aria-label={`Coordenada ${coordinate(rowIndex, colIndex)}`}
+                          aria-label={`Responder coordenada ${coordinate(rowIndex, colIndex)}`}
                         >
                           <small>{coordinate(rowIndex, colIndex)}</small>
 
@@ -1195,7 +1241,18 @@
                 </div>
 
                 <label class="clue-input">
-                  Pista de una sola palabra
+                  <span>Pista de una sola palabra</span>
+
+                  {#if selectedCard}
+                    <small
+                      >Para tu tarjeta {selectedCardTarget
+                        ? coordinate(
+                            selectedCardTarget.target_row,
+                            selectedCardTarget.target_col,
+                          )
+                        : "seleccionada"}</small
+                    >
+                  {/if}
 
                   <input
                     bind:value={clueText}
@@ -1987,6 +2044,69 @@
     margin-bottom: 0;
   }
 
+  .next-step {
+    display: flex;
+
+    align-items: center;
+
+    gap: 1rem;
+
+    padding: 0.95rem 1.1rem;
+
+    border-left: 4px solid #f97316;
+  }
+
+  .next-step.answer-step {
+    border-color: #ea580c;
+
+    background: #fff7ed;
+  }
+
+  .next-step.waiting-step {
+    border-color: #71717a;
+  }
+
+  .next-step-marker {
+    width: 42px;
+
+    height: 42px;
+
+    flex: 0 0 auto;
+
+    display: grid;
+
+    place-items: center;
+
+    border-radius: 50%;
+
+    background: #18181b;
+
+    color: #f97316;
+
+    font-size: 1.35rem;
+
+    font-weight: 900;
+  }
+
+  .next-step strong,
+  .next-step p {
+    display: block;
+  }
+
+  .next-step strong {
+    margin-top: 0.12rem;
+
+    font-size: 1.08rem;
+  }
+
+  .next-step p {
+    margin: 0.15rem 0 0;
+
+    color: #52525b;
+
+    font-size: 0.9rem;
+  }
+
   .game-stats {
     display: flex;
 
@@ -2421,6 +2541,16 @@
     margin-bottom: 0.8rem;
   }
 
+  .clue-input small {
+    margin-top: -0.25rem;
+
+    color: #71717a;
+
+    font-size: 0.78rem;
+
+    font-weight: 700;
+  }
+
   .microcopy {
     color: #71717a;
 
@@ -2668,6 +2798,10 @@
 
     .entry-mode {
       grid-template-columns: 1fr;
+    }
+
+    .next-step {
+      align-items: flex-start;
     }
 
     .invite-card {
