@@ -75,6 +75,10 @@
 
   let confirmedCell = null;
 
+  let showingFinalAttempt = false;
+
+  let finalAttemptTimeout = null;
+
   $: room = snapshot?.room ?? null;
 
   $: players = snapshot?.players ?? [];
@@ -179,6 +183,8 @@
       clearInterval(safetyRefresh);
 
       clearInterval(clock);
+
+      clearTimeout(finalAttemptTimeout);
     };
   });
 
@@ -253,6 +259,18 @@
     if (!currentRoomId || !user) return;
 
     const fresh = await loadSnapshot(currentRoomId, user.id);
+
+    if (snapshot?.room?.id === fresh.room.id &&
+        snapshot.room.status === "playing" && fresh.room.status === "finished") {
+      showingFinalAttempt = true;
+      clearTimeout(finalAttemptTimeout);
+      finalAttemptTimeout = setTimeout(() => {
+        showingFinalAttempt = false;
+      }, 5000);
+    } else if (fresh.room.status !== "finished" || snapshot?.room?.id !== fresh.room.id) {
+      showingFinalAttempt = false;
+      clearTimeout(finalAttemptTimeout);
+    }
 
     snapshot = fresh;
 
@@ -441,6 +459,13 @@
     if (isHandCardPlaced(selectedCard)) {
       error = "Esa tarjeta ya está colocada en el tablero.";
 
+      return;
+    }
+
+    if ([...(room.row_words ?? []), ...(room.column_words ?? [])].some(
+      (word) => word.toLocaleLowerCase("es") === clueText.trim().toLocaleLowerCase("es"),
+    )) {
+      error = "La pista no puede ser una palabra del tablero.";
       return;
     }
 
@@ -694,7 +719,7 @@
   <header class="topbar">
     <button
       class="brand"
-      on:click={() => room?.status === "finished" && exitToHome()}
+      on:click={() => room?.status === "finished" && !showingFinalAttempt && exitToHome()}
     >
       <span class="brand-grid" aria-hidden="true">✣</span>
 
@@ -972,7 +997,7 @@
           >
         </div>
       </section>
-    {:else if room.status === "playing"}
+    {:else if room.status === "playing" || showingFinalAttempt}
       <section class="game-layout">
         <div class="game-header">
           <div>
